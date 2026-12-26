@@ -294,11 +294,15 @@ export class FightEngine {
     this.camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 80);
     this.camera.position.set(0, 1.9, 5.2);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
     this.renderer.setSize(w, h);
     this.applyQualityPixelRatio();
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type =
+      this.qualityPreset === 'ultra' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
     container.innerHTML = '';
@@ -307,7 +311,7 @@ export class FightEngine {
     this.envTex = buildStadiumEnvironment(this.renderer);
     this.scene.environment = this.envTex;
 
-    this.arena = buildOctagonArena(this.scene);
+    this.arena = buildOctagonArena(this.scene, this.qualityPreset !== 'ultra');
     this.fx = new ImpactEffects(this.scene);
 
     // Referee
@@ -479,10 +483,10 @@ export class FightEngine {
     const dpr = window.devicePixelRatio || 1;
     const pr =
       this.qualityPreset === 'ultra'
-        ? Math.min(Math.max(dpr, 1.35), 3.0)
+        ? Math.min(Math.max(dpr, 1.35), 2.5)
         : this.qualityPreset === 'yuqori'
-          ? Math.min(dpr, 2.0)
-          : Math.min(dpr, 1.25);
+          ? Math.min(dpr, 1.6)
+          : Math.min(dpr, 1.15);
     this.renderer.setPixelRatio(pr);
   }
 

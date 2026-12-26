@@ -33,7 +33,7 @@ export interface FighterTextureSet {
 const textureCache = new Map<string, FighterTextureSet>();
 
 export function getFighterTextures(fighter: FighterData, corner: 'red' | 'blue'): FighterTextureSet {
-  const cacheKey = `v13_${fighter.id}_${corner}`;
+  const cacheKey = `v14_${fighter.id}_${corner}`;
   const cached = textureCache.get(cacheKey);
   if (cached) return cached;
 
@@ -52,10 +52,9 @@ export function getFighterTextures(fighter: FighterData, corner: 'red' | 'blue')
 
 function createTorsoTexture(fighter: FighterData): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 2048;
-  canvas.height = 2048;
+  canvas.width = 1024;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(2, 2);
   const { skinTone, skinShadow, tattooTheme } = fighter.appearance;
 
   // Subsurface-like warm base skin gradient
@@ -153,7 +152,7 @@ function createTorsoTexture(fighter: FighterData): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   return tex;
 }
 
@@ -467,10 +466,9 @@ function createLegTexture(fighter: FighterData): THREE.CanvasTexture {
 
 function createFaceTexture(fighter: FighterData): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 2048;
-  canvas.height = 2048;
+  canvas.width = 1024;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(2, 2);
   const {
     skinTone,
     skinShadow,
@@ -749,7 +747,7 @@ function createFaceTexture(fighter: FighterData): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 16;
+  tex.anisotropy = 4;
   return tex;
 }
 

@@ -187,8 +187,8 @@ function createRibbonBannerTexture(label: string, accent: string): THREE.CanvasT
   return tex;
 }
 
-function buildFanHeadGeo(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(0.114, 22, 16, -Math.PI / 2, Math.PI * 2);
+function buildFanHeadGeo(lowPoly = false): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(0.114, lowPoly ? 12 : 16, lowPoly ? 9 : 12, -Math.PI / 2, Math.PI * 2);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i) * 0.87;
@@ -196,11 +196,9 @@ function buildFanHeadGeo(): THREE.BufferGeometry {
     let z = pos.getZ(i) * 1.03;
     if (z > 0.015) {
       const brow = Math.exp(-(x * x) / 0.0025 - ((y - 0.035) * (y - 0.035)) / 0.0007);
-      const cheekL = Math.exp(-((x + 0.042) * (x + 0.042)) / 0.0009 - ((y + 0.015) * (y + 0.015)) / 0.0009);
-      const cheekR = Math.exp(-((x - 0.042) * (x - 0.042)) / 0.0009 - ((y + 0.015) * (y + 0.015)) / 0.0009);
       const nose = Math.exp(-(x * x) / 0.00045 - ((y + 0.012) * (y + 0.012)) / 0.00075);
       const chin = Math.exp(-(x * x) / 0.0012 - ((y + 0.088) * (y + 0.088)) / 0.001);
-      z += brow * 0.01 + (cheekL + cheekR) * 0.01 + nose * 0.025 + chin * 0.017;
+      z += brow * 0.01 + nose * 0.025 + chin * 0.017;
     }
     if (y < -0.02) x *= 0.83;
     pos.setXYZ(i, x, y, z);
@@ -209,8 +207,8 @@ function buildFanHeadGeo(): THREE.BufferGeometry {
   return geo;
 }
 
-function buildFanCapWithVisorGeo(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(0.118, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56);
+function buildFanCapWithVisorGeo(lowPoly = false): THREE.BufferGeometry {
+  const geo = new THREE.SphereGeometry(0.118, lowPoly ? 12 : 16, lowPoly ? 8 : 11, 0, Math.PI * 2, 0, Math.PI * 0.56);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i) * 0.91;
@@ -228,13 +226,13 @@ function buildFanCapWithVisorGeo(): THREE.BufferGeometry {
   return geo;
 }
 
-function buildFanBentArmGeo(): THREE.BufferGeometry {
+function buildFanBentArmGeo(lowPoly = false): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, 0, 0),
     new THREE.Vector3(0, -0.175, 0.045),
     new THREE.Vector3(0, -0.275, 0.21),
   ]);
-  return new THREE.TubeGeometry(curve, 12, 0.047, 10, false);
+  return new THREE.TubeGeometry(curve, lowPoly ? 6 : 9, 0.047, lowPoly ? 6 : 8, false);
 }
 
 function createFanFaceTexture(): THREE.CanvasTexture {
@@ -302,7 +300,7 @@ function createFanFaceTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-export function buildOctagonArena(scene: THREE.Scene): ArenaController {
+export function buildOctagonArena(scene: THREE.Scene, mobileMode = false): ArenaController {
   const group = new THREE.Group();
   const octagonRadius = 5.65;
 
@@ -478,15 +476,15 @@ export function buildOctagonArena(scene: THREE.Scene): ArenaController {
     group.add(cam);
   }
 
-  // Tiered Arena Bowl (6 tiers including dense VIP ringside row!)
-  for (let tier = 0; tier < 6; tier++) {
+  // Tiered Arena Bowl (VIP ringside + stadium rows)
+  const tiersCount = mobileMode ? 4 : 5;
+  for (let tier = 0; tier < tiersCount; tier++) {
     const innerR = 6.65 + tier * 1.48;
     const outerR = 8.05 + tier * 1.48;
     const bowl = new THREE.Mesh(
-      new THREE.RingGeometry(innerR, outerR, 48),
-      new THREE.MeshStandardMaterial({
+      new THREE.RingGeometry(innerR, outerR, 40),
+      new THREE.MeshLambertMaterial({
         color: tier % 2 === 0 ? '#0d1320' : '#131b2c',
-        roughness: 0.82,
         side: THREE.DoubleSide,
       })
     );
@@ -496,7 +494,7 @@ export function buildOctagonArena(scene: THREE.Scene): ArenaController {
 
     // Subtle warm aisle handrail light ring per tier
     const stepLight = new THREE.Mesh(
-      new THREE.RingGeometry(innerR - 0.02, innerR + 0.04, 48),
+      new THREE.RingGeometry(innerR - 0.02, innerR + 0.04, 40),
       new THREE.MeshBasicMaterial({
         color: tier === 0 ? '#3b82f6' : '#f59e0b',
         transparent: true,
@@ -574,11 +572,11 @@ export function buildOctagonArena(scene: THREE.Scene): ArenaController {
   ribbon.position.y = 5.0;
   group.add(ribbon);
 
-  // HIGH-DETAIL ARTICULATED ARENA FANS (680 spectators across 6 rows with VIP ringside suits, sculpted faces, beards, shades, visor caps & cheering arms!)
-  const crowdCount = 684;
-  const perTier = 114;
+  // HIGH-FPS ARTICULATED ARENA FANS (Fast MeshLambert instancing, static seated torso/heads + throttled cheering arms!)
+  const perTier = mobileMode ? 55 : 76;
+  const crowdCount = perTier * tiersCount;
   const seatGeo = new THREE.BoxGeometry(0.5, 0.64, 0.11);
-  const seatMat = new THREE.MeshStandardMaterial({ color: '#141a28', roughness: 0.78 });
+  const seatMat = new THREE.MeshLambertMaterial({ color: '#141a28' });
   const crowdSeats = new THREE.InstancedMesh(seatGeo, seatMat, crowdCount);
 
   const fanTorsoPts = [
@@ -588,63 +586,52 @@ export function buildOctagonArena(scene: THREE.Scene): ArenaController {
     new THREE.Vector2(0.178, 0.25),
     new THREE.Vector2(0.082, 0.295),
   ];
-  const fanTorsoGeo = new THREE.LatheGeometry(fanTorsoPts, 16);
-  const fanTorsoMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.66 });
+  const fanTorsoGeo = new THREE.LatheGeometry(fanTorsoPts, mobileMode ? 9 : 12);
+  const fanTorsoMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   const crowdBodies = new THREE.InstancedMesh(fanTorsoGeo, fanTorsoMat, crowdCount);
 
-  const fanShirtGeo = new THREE.CylinderGeometry(0.088, 0.112, 0.34, 12);
-  const fanShirtMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.64 });
+  const fanShirtGeo = new THREE.CylinderGeometry(0.088, 0.112, 0.34, 8);
+  const fanShirtMat = new THREE.MeshLambertMaterial({ color: '#f8fafc' });
   const crowdShirts = new THREE.InstancedMesh(fanShirtGeo, fanShirtMat, crowdCount);
 
-  const fanNeckGeo = new THREE.CylinderGeometry(0.054, 0.064, 0.14, 12);
-  const fanNeckMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.56 });
+  const fanNeckGeo = new THREE.CylinderGeometry(0.054, 0.064, 0.14, 7);
+  const fanNeckMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   const crowdNecks = new THREE.InstancedMesh(fanNeckGeo, fanNeckMat, crowdCount);
 
-  const fanHeadGeo = buildFanHeadGeo();
-  const fanHeadMat = new THREE.MeshStandardMaterial({
+  const fanHeadGeo = buildFanHeadGeo(mobileMode);
+  const fanHeadMat = new THREE.MeshLambertMaterial({
     map: createFanFaceTexture(),
     color: '#ffffff',
-    roughness: 0.5,
   });
   const crowdHeads = new THREE.InstancedMesh(fanHeadGeo, fanHeadMat, crowdCount);
 
-  const fanHairGeo = new THREE.SphereGeometry(0.116, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56);
-  const fanHairMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.84 });
+  const fanHairGeo = new THREE.SphereGeometry(0.116, mobileMode ? 10 : 12, mobileMode ? 8 : 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  const fanHairMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   const crowdHairs = new THREE.InstancedMesh(fanHairGeo, fanHairMat, crowdCount);
 
-  const fanCapGeo = buildFanCapWithVisorGeo();
-  const fanCapMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.68 });
-  const capCount = 190;
+  const fanCapGeo = buildFanCapWithVisorGeo(mobileMode);
+  const fanCapMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+  const capCount = Math.floor(crowdCount * 0.28);
   const crowdCaps = new THREE.InstancedMesh(fanCapGeo, fanCapMat, capCount);
 
-  const fanBeardGeo = new THREE.SphereGeometry(0.104, 12, 10, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.42);
-  const fanBeardMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88 });
-  const beardCount = 240;
+  const fanBeardGeo = new THREE.SphereGeometry(0.104, 8, 7, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.42);
+  const fanBeardMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+  const beardCount = Math.floor(crowdCount * 0.35);
   const crowdBeards = new THREE.InstancedMesh(fanBeardGeo, fanBeardMat, beardCount);
 
   const fanShadesGeo = new THREE.BoxGeometry(0.125, 0.028, 0.024);
-  const fanShadesMat = new THREE.MeshPhysicalMaterial({
-    color: '#09090b',
-    roughness: 0.14,
-    metalness: 0.6,
-    clearcoat: 1.0,
-  });
-  const shadesCount = 110;
+  const fanShadesMat = new THREE.MeshBasicMaterial({ color: '#09090b' });
+  const shadesCount = Math.floor(crowdCount * 0.18);
   const crowdShades = new THREE.InstancedMesh(fanShadesGeo, fanShadesMat, shadesCount);
 
-  const fanArmGeo = buildFanBentArmGeo();
-  const fanArmMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.66 });
+  const fanArmGeo = buildFanBentArmGeo(mobileMode);
+  const fanArmMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   const crowdArmsL = new THREE.InstancedMesh(fanArmGeo, fanArmMat, crowdCount);
   const crowdArmsR = new THREE.InstancedMesh(fanArmGeo, fanArmMat, crowdCount);
 
-  const fanHandGeo = new THREE.SphereGeometry(0.044, 10, 8);
-  const fanHandMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.56 });
-  const crowdHandsL = new THREE.InstancedMesh(fanHandGeo, fanHandMat, crowdCount);
-  const crowdHandsR = new THREE.InstancedMesh(fanHandGeo, fanHandMat, crowdCount);
-
   const phoneGeo = new THREE.BoxGeometry(0.046, 0.075, 0.01);
   const phoneMat = new THREE.MeshBasicMaterial({ color: '#fef08a' });
-  const phoneCount = 135;
+  const phoneCount = Math.floor(crowdCount / 5);
   const crowdPhones = new THREE.InstancedMesh(phoneGeo, phoneMat, phoneCount);
 
   const jacketPalette = [
@@ -668,10 +655,13 @@ export function buildOctagonArena(scene: THREE.Scene): ArenaController {
     x: number;
     y: number;
     z: number;
-    angle: number;
+    yaw: number;
+    rightX: number;
+    rightZ: number;
+    fwdX: number;
+    fwdZ: number;
     phase: number;
     cheerer: boolean;
-    tier: number;
   }> = [];
   const dummy = new THREE.Object3D();
   for (let i = 0; i < crowdCount; i++) {
@@ -683,9 +673,15 @@ export function buildOctagonArena(scene: THREE.Scene): ArenaController {
     const x = Math.cos(angle) * rad;
     const z = Math.sin(angle) * rad;
     const cheerer = i % 2 === 0 || i % 3 === 0;
-    basePositions.push({ x, y, z, angle, phase: Math.random() * Math.PI * 2, cheerer, tier });
+    const yaw = Math.atan2(-x, -z);
+    const rightX = Math.cos(yaw);
+    const rightZ = -Math.sin(yaw);
+    const fwdX = Math.sin(yaw);
+    const fwdZ = Math.cos(yaw);
+    const lean = cheerer ? 0.1 : 0.03;
+    const headY = y + 0.44;
+    basePositions.push({ x, y, z, yaw, rightX, rightZ, fwdX, fwdZ, phase: Math.random() * Math.PI * 2, cheerer });
 
-    // VIP Row 0 wears sleek dark blazers/suits like ringside celebrities in Images 3-6!
     const jCol =
       tier === 0 && i % 2 === 0
         ? new THREE.Color(i % 4 === 0 ? '#0f172a' : '#1e1b2e')
@@ -696,8 +692,6 @@ export function buildOctagonArena(scene: THREE.Scene): ArenaController {
     crowdBodies.setColorAt(i, jCol);
     crowdArmsL.setColorAt(i, jCol);
     crowdArmsR.setColorAt(i, jCol);
-    crowdHandsL.setColorAt(i, sCol);
-    crowdHandsR.setColorAt(i, sCol);
     crowdNecks.setColorAt(i, sCol);
     crowdHeads.setColorAt(i, sCol);
     crowdHairs.setColorAt(i, hCol);
@@ -715,14 +709,65 @@ export function buildOctagonArena(scene: THREE.Scene): ArenaController {
       new THREE.Color(tier === 0 ? '#f8fafc' : i % 4 === 0 ? '#e2e8f0' : i % 4 === 1 ? '#dc2626' : '#1e293b')
     );
 
-    const yaw = Math.atan2(-x, -z);
-    const dirX = Math.sin(yaw);
-    const dirZ = Math.cos(yaw);
-    dummy.position.set(x - dirX * 0.22, y + 0.05, z - dirZ * 0.22);
+    dummy.position.set(x - fwdX * 0.22, y + 0.05, z - fwdZ * 0.22);
     dummy.rotation.set(0, yaw, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     crowdSeats.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(lean, yaw, 0);
+    dummy.scale.set(1.18, 1, 0.76);
+    dummy.updateMatrix();
+    crowdBodies.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(x + fwdX * 0.04, y + 0.06, z + fwdZ * 0.04);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    crowdShirts.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(x, y + 0.31, z);
+    dummy.rotation.set(lean * 0.5, yaw, 0);
+    dummy.updateMatrix();
+    crowdNecks.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(x + fwdX * lean * 0.18, headY, z + fwdZ * lean * 0.18);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    crowdHeads.setMatrixAt(i, dummy.matrix);
+
+    dummy.scale.set(0.9, 1.12, 0.98);
+    dummy.updateMatrix();
+    crowdHairs.setMatrixAt(i, dummy.matrix);
+
+    if (i < capCount) {
+      dummy.position.set(x + fwdX * lean * 0.18, headY + 0.032, z + fwdZ * lean * 0.18);
+      dummy.rotation.set(-0.08, yaw, 0);
+      dummy.scale.set(1.03, 1.02, 1.03);
+      dummy.updateMatrix();
+      crowdCaps.setMatrixAt(i, dummy.matrix);
+    }
+
+    if (i < beardCount) {
+      dummy.position.set(x + fwdX * lean * 0.18, headY - 0.006, z + fwdZ * lean * 0.18);
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(0.93, 1.15, 1.09);
+      dummy.updateMatrix();
+      crowdBeards.setMatrixAt(i, dummy.matrix);
+    }
+
+    if (i < shadesCount) {
+      dummy.position.set(
+        x + fwdX * (lean * 0.18 + 0.118),
+        headY + 0.014,
+        z + fwdZ * (lean * 0.18 + 0.118)
+      );
+      dummy.rotation.set(0, yaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      crowdShades.setMatrixAt(i, dummy.matrix);
+    }
   }
   group.add(crowdSeats);
   group.add(crowdBodies);
@@ -735,31 +780,32 @@ export function buildOctagonArena(scene: THREE.Scene): ArenaController {
   group.add(crowdShades);
   group.add(crowdArmsL);
   group.add(crowdArmsR);
-  group.add(crowdHandsL);
-  group.add(crowdHandsR);
   group.add(crowdPhones);
 
-  const crowdFill = new THREE.PointLight('#f1f5f9', 85, 32, 1.05);
+  const crowdFill = new THREE.PointLight('#f1f5f9', mobileMode ? 95 : 85, 32, 1.05);
   crowdFill.position.set(0, 5.2, -9.8);
   group.add(crowdFill);
-  const crowdFillSideL = new THREE.PointLight('#fef3c7', 42, 26, 1.15);
-  crowdFillSideL.position.set(-9.5, 4.4, -4.5);
-  group.add(crowdFillSideL);
-  const crowdFillSideR = new THREE.PointLight('#e0f2fe', 42, 26, 1.15);
-  crowdFillSideR.position.set(9.5, 4.4, -4.5);
-  group.add(crowdFillSideR);
+  if (!mobileMode) {
+    const crowdFillSideL = new THREE.PointLight('#fef3c7', 42, 26, 1.15);
+    crowdFillSideL.position.set(-9.5, 4.4, -4.5);
+    group.add(crowdFillSideL);
+    const crowdFillSideR = new THREE.PointLight('#e0f2fe', 42, 26, 1.15);
+    crowdFillSideR.position.set(9.5, 4.4, -4.5);
+    group.add(crowdFillSideR);
+  }
 
   // Crisp Studio Broadcast Lighting (Sculpted Key + Eye Fill + Athlete Rim Kickers!)
   const ambient = new THREE.AmbientLight('#a9bddf', 0.65);
   group.add(ambient);
 
-  const hemi = new THREE.HemisphereLight('#ffffff', '#1e293b', 0.78);
+  const hemi = new THREE.HemisphereLight('#ffffff', '#1e293b', 0.8);
   group.add(hemi);
 
   const keyLight = new THREE.DirectionalLight('#fffaf2', 2.95);
   keyLight.position.set(1.8, 8.8, 4.6);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(2048, 2048);
+  const shadowSize = mobileMode ? 1024 : 2048;
+  keyLight.shadow.mapSize.set(shadowSize, shadowSize);
   keyLight.shadow.camera.left = -5.5;
   keyLight.shadow.camera.right = 5.5;
   keyLight.shadow.camera.top = 5.5;
@@ -777,16 +823,17 @@ export function buildOctagonArena(scene: THREE.Scene): ArenaController {
   blueRim.position.set(5.0, 3.8, -2.5);
   group.add(blueRim);
 
-  // Clean White/Gold Shoulder-Sculpting Kicker Spotlights (UFC PPV Hero Look!)
-  const rimKickerL = new THREE.SpotLight('#fff7ed', 82, 16, Math.PI / 3.2, 0.45, 1.2);
-  rimKickerL.position.set(-3.6, 3.6, -3.5);
-  group.add(rimKickerL);
+  if (!mobileMode) {
+    const rimKickerL = new THREE.SpotLight('#fff7ed', 82, 16, Math.PI / 3.2, 0.45, 1.2);
+    rimKickerL.position.set(-3.6, 3.6, -3.5);
+    group.add(rimKickerL);
 
-  const rimKickerR = new THREE.SpotLight('#f0f9ff', 82, 16, Math.PI / 3.2, 0.45, 1.2);
-  rimKickerR.position.set(3.6, 3.6, -3.5);
-  group.add(rimKickerR);
+    const rimKickerR = new THREE.SpotLight('#f0f9ff', 82, 16, Math.PI / 3.2, 0.45, 1.2);
+    rimKickerR.position.set(3.6, 3.6, -3.5);
+    group.add(rimKickerR);
+  }
 
-  const frontFillLight = new THREE.DirectionalLight('#f8fafc', 1.55);
+  const frontFillLight = new THREE.DirectionalLight('#f8fafc', mobileMode ? 1.7 : 1.55);
   frontFillLight.position.set(0, 2.5, 6.8);
   group.add(frontFillLight);
 
@@ -794,6 +841,7 @@ export function buildOctagonArena(scene: THREE.Scene): ArenaController {
   flashLight.position.set(4, 2.5, -7);
   group.add(flashLight);
   let flashIntensity = 0;
+  let lastCrowdAnim = -1;
 
   scene.add(group);
 
@@ -814,7 +862,6 @@ export function buildOctagonArena(scene: THREE.Scene): ArenaController {
         for (const p of wallPanels) {
           const wallLen = Math.hypot(p.mid.x, p.mid.z) || 1;
           const dot = (p.mid.x * camDirX + p.mid.z * camDirZ) / (wallLen * camLen);
-          // Fade out panels between camera & fighters so athletes are always crystal clear!
           p.mat.opacity = dot > 0.2 ? 0.14 : 0.84;
         }
       }
@@ -825,127 +872,45 @@ export function buildOctagonArena(scene: THREE.Scene): ArenaController {
         flashLight.intensity = 0;
       }
 
-      const bounceAmp = 0.025 + crowdExcitement * 0.11;
-      const bounceSpeed = 2.4 + crowdExcitement * 8.0;
+      const crowdStep = mobileMode ? 0.05 : 0.033;
+      if (time - lastCrowdAnim < crowdStep) return;
+      lastCrowdAnim = time;
+
       for (let i = 0; i < crowdCount; i++) {
         const b = basePositions[i];
-        const dy = Math.abs(Math.sin(time * bounceSpeed + b.phase)) * bounceAmp;
         const cheerWave =
           b.cheerer || crowdExcitement > 0.35
             ? Math.sin(time * (4.5 + crowdExcitement * 6) + b.phase) * 0.35
             : 0;
-        const lean = b.cheerer || crowdExcitement > 0.35 ? 0.12 : 0.03;
-        const yaw = Math.atan2(-b.x, -b.z);
-        const rightX = Math.cos(yaw);
-        const rightZ = -Math.sin(yaw);
-        const fwdX = Math.sin(yaw);
-        const fwdZ = Math.cos(yaw);
-
-        dummy.position.set(b.x, b.y + dy, b.z);
-        dummy.rotation.set(lean, yaw, 0);
-        dummy.scale.set(1.18, 1, 0.76);
-        dummy.updateMatrix();
-        crowdBodies.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(b.x + fwdX * 0.04, b.y + 0.06 + dy, b.z + fwdZ * 0.04);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        crowdShirts.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(b.x, b.y + 0.31 + dy, b.z);
-        dummy.rotation.set(lean * 0.5, yaw, 0);
-        dummy.updateMatrix();
-        crowdNecks.setMatrixAt(i, dummy.matrix);
-
-        const headY = b.y + 0.44 + dy * 1.1;
-        dummy.position.set(b.x + fwdX * lean * 0.18, headY, b.z + fwdZ * lean * 0.18);
-        dummy.rotation.set(0, yaw, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        crowdHeads.setMatrixAt(i, dummy.matrix);
-
-        dummy.scale.set(0.9, 1.12, 0.98);
-        dummy.updateMatrix();
-        crowdHairs.setMatrixAt(i, dummy.matrix);
-
-        if (i < capCount) {
-          dummy.position.set(b.x + fwdX * lean * 0.18, headY + 0.032, b.z + fwdZ * lean * 0.18);
-          dummy.rotation.set(-0.08, yaw, 0);
-          dummy.scale.set(1.03, 1.02, 1.03);
-          dummy.updateMatrix();
-          crowdCaps.setMatrixAt(i, dummy.matrix);
-        }
-
-        if (i < beardCount) {
-          dummy.position.set(b.x + fwdX * lean * 0.18, headY - 0.006, b.z + fwdZ * lean * 0.18);
-          dummy.rotation.set(0, yaw, 0);
-          dummy.scale.set(0.93, 1.15, 1.09);
-          dummy.updateMatrix();
-          crowdBeards.setMatrixAt(i, dummy.matrix);
-        }
-
-        if (i < shadesCount) {
-          dummy.position.set(
-            b.x + fwdX * (lean * 0.18 + 0.118),
-            headY + 0.014,
-            b.z + fwdZ * (lean * 0.18 + 0.118)
-          );
-          dummy.rotation.set(0, yaw, 0);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          crowdShades.setMatrixAt(i, dummy.matrix);
-        }
-
         const raise = b.cheerer || crowdExcitement > 0.35 ? 2.45 + cheerWave : 0.22;
         const armOffX = 0.23;
-        const armY = b.y + 0.22 + dy;
-        dummy.position.set(b.x - rightX * armOffX, armY, b.z - rightZ * armOffX);
+        const armY = b.y + 0.22;
+        dummy.position.set(b.x - b.rightX * armOffX, armY, b.z - b.rightZ * armOffX);
         dummy.scale.set(1, 1, 1);
-        dummy.rotation.set(raise > 1 ? -0.45 : -0.1, yaw, raise);
+        dummy.rotation.set(raise > 1 ? -0.45 : -0.1, b.yaw, raise);
         dummy.updateMatrix();
         crowdArmsL.setMatrixAt(i, dummy.matrix);
 
-        dummy.position.set(b.x + rightX * armOffX, armY, b.z + rightZ * armOffX);
-        dummy.rotation.set(raise > 1 ? -0.45 : -0.1, yaw, -raise);
+        dummy.position.set(b.x + b.rightX * armOffX, armY, b.z + b.rightZ * armOffX);
+        dummy.rotation.set(raise > 1 ? -0.45 : -0.1, b.yaw, -raise);
         dummy.updateMatrix();
         crowdArmsR.setMatrixAt(i, dummy.matrix);
-
-        const handH = raise > 1 ? 0.31 : -0.25;
-        const handFwd = raise > 1 ? 0.14 : 0.18;
-        dummy.position.set(b.x - rightX * 0.24 + fwdX * handFwd, armY + handH, b.z - rightZ * 0.24 + fwdZ * handFwd);
-        dummy.rotation.set(0, yaw, 0);
-        dummy.updateMatrix();
-        crowdHandsL.setMatrixAt(i, dummy.matrix);
-
-        dummy.position.set(b.x + rightX * 0.24 + fwdX * handFwd, armY + handH, b.z + rightZ * 0.24 + fwdZ * handFwd);
-        dummy.updateMatrix();
-        crowdHandsR.setMatrixAt(i, dummy.matrix);
 
         if (i % 5 === 0) {
           const pIdx = Math.floor(i / 5);
           if (pIdx < phoneCount) {
             const visible = crowdExcitement > 0.35 && Math.sin(time * 9 + b.phase) > 0.1;
-            dummy.position.set(b.x - rightX * armOffX + fwdX * handFwd, armY + 0.36, b.z - rightZ * armOffX + fwdZ * handFwd);
-            dummy.rotation.set(0, yaw, 0);
+            const handFwd = raise > 1 ? 0.14 : 0.18;
+            dummy.position.set(b.x - b.rightX * armOffX + b.fwdX * handFwd, armY + 0.36, b.z - b.rightZ * armOffX + b.fwdZ * handFwd);
+            dummy.rotation.set(0, b.yaw, 0);
             dummy.scale.setScalar(visible ? 1.1 : 0.001);
             dummy.updateMatrix();
             crowdPhones.setMatrixAt(pIdx, dummy.matrix);
-            dummy.scale.setScalar(1);
           }
         }
       }
-      crowdBodies.instanceMatrix.needsUpdate = true;
-      crowdShirts.instanceMatrix.needsUpdate = true;
-      crowdNecks.instanceMatrix.needsUpdate = true;
-      crowdHeads.instanceMatrix.needsUpdate = true;
-      crowdHairs.instanceMatrix.needsUpdate = true;
-      crowdCaps.instanceMatrix.needsUpdate = true;
-      crowdBeards.instanceMatrix.needsUpdate = true;
-      crowdShades.instanceMatrix.needsUpdate = true;
       crowdArmsL.instanceMatrix.needsUpdate = true;
       crowdArmsR.instanceMatrix.needsUpdate = true;
-      crowdHandsL.instanceMatrix.needsUpdate = true;
-      crowdHandsR.instanceMatrix.needsUpdate = true;
       crowdPhones.instanceMatrix.needsUpdate = true;
     },
   };

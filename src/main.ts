@@ -52,7 +52,7 @@ const state: AppState = {
   deviceChosen: false,
   controlDevice: isCoarseOrSmallScreen ? 'mobile' : 'pc',
   graphicsZoom: 1.22,
-  qualityPreset: 'ultra',
+  qualityPreset: isCoarseOrSmallScreen ? 'orta' : 'ultra',
   screen: 'roster',
   rosterTab: 'all',
   pickingCorner: 'p1',
@@ -79,6 +79,48 @@ let keyClearTimers = new Map<string, number>();
 const netClient = new OnlineMatchClient();
 let joinCodeDraft = urlRoomCode;
 let copyNotice = '';
+let deferredInstallPrompt: any = null;
+let lastWalkoutSig = '';
+let lastTaleSig = '';
+let lastCalloutSig = '';
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (state.screen === 'roster') renderRosterScreen();
+  });
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+}
+
+function tryEnterFullscreen(): void {
+  const docEl = document.documentElement as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void>;
+  };
+  if (document.fullscreenElement) return;
+  try {
+    if (docEl.requestFullscreen) docEl.requestFullscreen().catch(() => {});
+    else if (docEl.webkitRequestFullscreen) docEl.webkitRequestFullscreen();
+  } catch {
+    // ignore permission rejections
+  }
+}
+
+function toggleFullscreen(): void {
+  const doc = document as Document & { webkitExitFullscreen?: () => Promise<void> };
+  if (document.fullscreenElement) {
+    try {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+    } catch {
+      // noop
+    }
+  } else {
+    tryEnterFullscreen();
+  }
+}
 
 netClient.onStatusChange(() => {
   if (state.screen === 'roster') {
@@ -274,6 +316,12 @@ function renderRosterScreen(): void {
           <button class="pill-btn ${state.controlDevice === 'mobile' ? 'active-blue' : 'active-gold'}" id="toggle-device-btn">
             ${state.controlDevice === 'mobile' ? '📱 Qurilma: Telefon' : '💻 Qurilma: Kompyuter'}
           </button>
+          <button class="pill-btn" id="toggle-fs-btn">⛶ To‘liq Ekran</button>
+          ${
+            deferredInstallPrompt
+              ? `<button class="pill-btn active-green" id="install-pwa-btn">📲 Ilovani O‘rnatish (App)</button>`
+              : ''
+          }
           <button class="pill-btn ${state.rashguardEnabled ? 'active-green' : ''}" id="toggle-rashguard">
             👕 Libos: ${state.rashguardEnabled ? "To'liq Yopiq" : 'Pro MMA'}
           </button>
@@ -388,9 +436,9 @@ function renderRosterScreen(): void {
               <button class="pill-btn ${state.graphicsZoom >= 1.3 ? 'active-gold' : ''}" data-zoom="1.42">Maksimal (1.42x)</button>
             </div>
             <div class="btn-group">
-              <button class="pill-btn ${state.qualityPreset === 'ultra' ? 'active-green' : ''}" data-quality="ultra">Ultra HD</button>
+              <button class="pill-btn ${state.qualityPreset === 'ultra' ? 'active-green' : ''}" data-quality="ultra">Ultra HD (PK)</button>
               <button class="pill-btn ${state.qualityPreset === 'yuqori' ? 'active-green' : ''}" data-quality="yuqori">Yuqori</button>
-              <button class="pill-btn ${state.qualityPreset === 'orta' ? 'active-green' : ''}" data-quality="orta">O‘rta</button>
+              <button class="pill-btn ${state.qualityPreset === 'orta' ? 'active-green' : ''}" data-quality="orta">Silliq 60 FPS (Tel)</button>
             </div>
           </div>
 
@@ -427,14 +475,30 @@ function renderRosterScreen(): void {
   document.getElementById('choose-mobile-btn')?.addEventListener('click', () => {
     sfx.playUiClick();
     state.controlDevice = 'mobile';
+    state.qualityPreset = 'orta';
     state.deviceChosen = true;
+    tryEnterFullscreen();
     renderRosterScreen();
   });
 
   document.getElementById('choose-pc-btn')?.addEventListener('click', () => {
     sfx.playUiClick();
     state.controlDevice = 'pc';
+    state.qualityPreset = 'ultra';
     state.deviceChosen = true;
+    renderRosterScreen();
+  });
+
+  document.getElementById('toggle-fs-btn')?.addEventListener('click', () => {
+    sfx.playUiClick();
+    toggleFullscreen();
+  });
+
+  document.getElementById('install-pwa-btn')?.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice.catch(() => {});
+    deferredInstallPrompt = null;
     renderRosterScreen();
   });
 
@@ -525,6 +589,7 @@ function renderRosterScreen(): void {
   document.getElementById('toggle-device-btn')?.addEventListener('click', () => {
     sfx.playUiClick();
     state.controlDevice = state.controlDevice === 'mobile' ? 'pc' : 'mobile';
+    state.qualityPreset = state.controlDevice === 'mobile' ? 'orta' : 'ultra';
     renderRosterScreen();
   });
 
@@ -858,9 +923,15 @@ function startFight(): void {
   syncDeviceBodyClass();
   cleanupRosterPreviews();
   cleanupFight();
+  lastWalkoutSig = '';
+  lastTaleSig = '';
+  lastCalloutSig = '';
   state.screen = 'fight';
   state.paused = false;
   state.showGuideModal = false;
+  if (state.controlDevice === 'mobile') {
+    tryEnterFullscreen();
+  }
 
   const p1 = getFighterById(state.p1Id);
   let p2 = getFighterById(state.p2Id);
@@ -907,6 +978,7 @@ function startFight(): void {
             <div class="hud-toolbar">
               <button class="mini-btn" id="btn-cam" title="Kamera 1-4">📷 Kam ${state.cameraMode}</button>
               <button class="mini-btn" id="btn-zoom" title="Grafikani kattalashtirish">🔍 ${getZoomLabel(state.graphicsZoom).split(' ')[0]}</button>
+              <button class="mini-btn" id="btn-fs" title="To'liq ekran">⛶</button>
               <button class="mini-btn" id="btn-device-switch" title="Telefon / Kompyuter">${state.controlDevice === 'mobile' ? '📱 Tel' : '💻 PK'}</button>
               <button class="mini-btn" id="btn-kit" title="Kiyim rejimi">👕 ${state.rashguardEnabled ? 'Rash' : 'Pro'}</button>
               <button class="mini-btn" id="btn-mute">🔊</button>
@@ -1041,6 +1113,10 @@ function startFight(): void {
     fightEngine?.setGraphicsZoom(state.graphicsZoom);
     const el = document.getElementById('btn-zoom');
     if (el) el.textContent = `🔍 ${getZoomLabel(state.graphicsZoom).split(' ')[0]}`;
+  });
+
+  document.getElementById('btn-fs')?.addEventListener('click', () => {
+    toggleFullscreen();
   });
 
   document.getElementById('btn-device-switch')?.addEventListener('click', () => {
@@ -1189,23 +1265,28 @@ function updateHudDom(snap: FightHudSnapshot): void {
   if (walkCard) {
     if (snap.walkoutBio) {
       const b = snap.walkoutBio;
+      const sig = `${b.corner}_${b.name}`;
       walkCard.style.display = 'block';
-      walkCard.className = `walkout-bio-card ${b.corner}`;
-      walkCard.innerHTML = `
-        <div class="wb-top-name">${b.name}</div>
-        <div class="wb-sub-row">
-          <span>${b.nickname}</span>
-          <span class="wb-ovr">OVR ${b.rating}</span>
-        </div>
-        <div class="wb-grid">
-          <div class="wb-cell"><small>BO‘YI</small><b>${b.heightCm} sm</b></div>
-          <div class="wb-cell"><small>VAZNI</small><b>${b.weightKg} kg</b></div>
-          <div class="wb-cell"><small>YOSHI</small><b>${b.age} yosh</b></div>
-          <div class="wb-cell"><small>JANGLARI</small><b>${b.totalFights} (${b.record})</b></div>
-        </div>
-        <div class="wb-chant">📣 MUXLISLAR: "${b.chantText}"</div>
-      `;
-    } else {
+      if (sig !== lastWalkoutSig) {
+        lastWalkoutSig = sig;
+        walkCard.className = `walkout-bio-card ${b.corner}`;
+        walkCard.innerHTML = `
+          <div class="wb-top-name">${b.name}</div>
+          <div class="wb-sub-row">
+            <span>${b.nickname}</span>
+            <span class="wb-ovr">OVR ${b.rating}</span>
+          </div>
+          <div class="wb-grid">
+            <div class="wb-cell"><small>BO‘YI</small><b>${b.heightCm} sm</b></div>
+            <div class="wb-cell"><small>VAZNI</small><b>${b.weightKg} kg</b></div>
+            <div class="wb-cell"><small>YOSHI</small><b>${b.age} yosh</b></div>
+            <div class="wb-cell"><small>JANGLARI</small><b>${b.totalFights} (${b.record})</b></div>
+          </div>
+          <div class="wb-chant">📣 MUXLISLAR: "${b.chantText}"</div>
+        `;
+      }
+    } else if (lastWalkoutSig !== '') {
+      lastWalkoutSig = '';
       walkCard.style.display = 'none';
     }
   }
@@ -1227,7 +1308,7 @@ function updateHudDom(snap: FightHudSnapshot): void {
   if (annEl) {
     if (snap.announcerText) {
       annEl.style.display = 'block';
-      annEl.textContent = snap.announcerText;
+      if (annEl.textContent !== snap.announcerText) annEl.textContent = snap.announcerText;
     } else {
       annEl.style.display = 'none';
     }
@@ -1237,58 +1318,63 @@ function updateHudDom(snap: FightHudSnapshot): void {
   if (taleEl) {
     if (snap.taleOfTape) {
       const t = snap.taleOfTape;
-      const portraits = generateAllPortraits(state.rashguardEnabled);
-      const p1Img = portraits.get(t.p1.id) ?? '';
-      const p2Img = portraits.get(t.p2.id) ?? '';
+      const sig = `${t.p1.id}_${t.p2.id}_${state.rashguardEnabled}`;
       taleEl.style.display = 'grid';
-      taleEl.innerHTML = `
-        <div class="tot-fighter left">
-          <img src="${p1Img}" alt="${t.p1.name}" />
-          <div class="tot-fname red">${t.p1.name}</div>
-          <div class="tot-fnick">${t.p1.nickname} • OVR ${t.p1.rating}</div>
-        </div>
+      if (sig !== lastTaleSig) {
+        lastTaleSig = sig;
+        const portraits = generateAllPortraits(state.rashguardEnabled);
+        const p1Img = portraits.get(t.p1.id) ?? '';
+        const p2Img = portraits.get(t.p2.id) ?? '';
+        taleEl.innerHTML = `
+          <div class="tot-fighter left">
+            <img src="${p1Img}" alt="${t.p1.name}" />
+            <div class="tot-fname red">${t.p1.name}</div>
+            <div class="tot-fnick">${t.p1.nickname} • OVR ${t.p1.rating}</div>
+          </div>
 
-        <div class="tot-center">
-          <div class="tot-gold-head">
-            <div class="tot-ufc">UFC</div>
-            <div class="tot-num">329</div>
-          </div>
-          <div class="tot-wclass">${t.weightClassTitle}</div>
+          <div class="tot-center">
+            <div class="tot-gold-head">
+              <div class="tot-ufc">UFC</div>
+              <div class="tot-num">329</div>
+            </div>
+            <div class="tot-wclass">${t.weightClassTitle}</div>
 
-          <div class="tot-row">
-            <span>${t.p1.age}</span>
-            <small>AGE / YOSHI</small>
-            <span>${t.p2.age}</span>
+            <div class="tot-row">
+              <span>${t.p1.age}</span>
+              <small>AGE / YOSHI</small>
+              <span>${t.p2.age}</span>
+            </div>
+            <div class="tot-row">
+              <span>${formatFeetInches(t.p1.heightCm)} <em class="tot-sub">(${t.p1.heightCm} sm)</em></span>
+              <small>HEIGHT / BO‘YI</small>
+              <span>${formatFeetInches(t.p2.heightCm)} <em class="tot-sub">(${t.p2.heightCm} sm)</em></span>
+            </div>
+            <div class="tot-row">
+              <span>${kgToLbs(t.p1.weightKg)} lbs <em class="tot-sub">(${t.p1.weightKg} kg)</em></span>
+              <small>WEIGHT / VAZNI</small>
+              <span>${kgToLbs(t.p2.weightKg)} lbs <em class="tot-sub">(${t.p2.weightKg} kg)</em></span>
+            </div>
+            <div class="tot-row">
+              <span>${cmToInches(t.p1.reachCm)}" <em class="tot-sub">(${t.p1.reachCm} sm)</em></span>
+              <small>REACH / QULOG‘I</small>
+              <span>${cmToInches(t.p2.reachCm)}" <em class="tot-sub">(${t.p2.reachCm} sm)</em></span>
+            </div>
+            <div class="tot-row">
+              <span>${t.p1.record}</span>
+              <small>RECORD</small>
+              <span>${t.p2.record}</span>
+            </div>
           </div>
-          <div class="tot-row">
-            <span>${formatFeetInches(t.p1.heightCm)} <em class="tot-sub">(${t.p1.heightCm} sm)</em></span>
-            <small>HEIGHT / BO‘YI</small>
-            <span>${formatFeetInches(t.p2.heightCm)} <em class="tot-sub">(${t.p2.heightCm} sm)</em></span>
-          </div>
-          <div class="tot-row">
-            <span>${kgToLbs(t.p1.weightKg)} lbs <em class="tot-sub">(${t.p1.weightKg} kg)</em></span>
-            <small>WEIGHT / VAZNI</small>
-            <span>${kgToLbs(t.p2.weightKg)} lbs <em class="tot-sub">(${t.p2.weightKg} kg)</em></span>
-          </div>
-          <div class="tot-row">
-            <span>${cmToInches(t.p1.reachCm)}" <em class="tot-sub">(${t.p1.reachCm} sm)</em></span>
-            <small>REACH / QULOG‘I</small>
-            <span>${cmToInches(t.p2.reachCm)}" <em class="tot-sub">(${t.p2.reachCm} sm)</em></span>
-          </div>
-          <div class="tot-row">
-            <span>${t.p1.record}</span>
-            <small>RECORD</small>
-            <span>${t.p2.record}</span>
-          </div>
-        </div>
 
-        <div class="tot-fighter right">
-          <img src="${p2Img}" alt="${t.p2.name}" />
-          <div class="tot-fname blue">${t.p2.name}</div>
-          <div class="tot-fnick">${t.p2.nickname} • OVR ${t.p2.rating}</div>
-        </div>
-      `;
-    } else {
+          <div class="tot-fighter right">
+            <img src="${p2Img}" alt="${t.p2.name}" />
+            <div class="tot-fname blue">${t.p2.name}</div>
+            <div class="tot-fnick">${t.p2.nickname} • OVR ${t.p2.rating}</div>
+          </div>
+        `;
+      }
+    } else if (lastTaleSig !== '') {
+      lastTaleSig = '';
       taleEl.style.display = 'none';
     }
   }
@@ -1308,7 +1394,7 @@ function updateHudDom(snap: FightHudSnapshot): void {
   if (bannerEl) {
     if (snap.bannerText) {
       bannerEl.style.display = 'block';
-      bannerEl.textContent = snap.bannerText;
+      if (bannerEl.textContent !== snap.bannerText) bannerEl.textContent = snap.bannerText;
     } else {
       bannerEl.style.display = 'none';
     }
@@ -1316,12 +1402,16 @@ function updateHudDom(snap: FightHudSnapshot): void {
 
   const calloutEl = document.getElementById('hud-callouts');
   if (calloutEl) {
-    calloutEl.innerHTML = snap.callouts
-      .map(
-        (c) =>
-          `<div class="callout-badge" style="color:${c.color};border-color:${c.color}66;">${c.text}${c.sub ? `<small>${c.sub}</small>` : ''}</div>`
-      )
-      .join('');
+    const sig = snap.callouts.map((c) => c.id).join(',');
+    if (sig !== lastCalloutSig) {
+      lastCalloutSig = sig;
+      calloutEl.innerHTML = snap.callouts
+        .map(
+          (c) =>
+            `<div class="callout-badge" style="color:${c.color};border-color:${c.color}66;">${c.text}${c.sub ? `<small>${c.sub}</small>` : ''}</div>`
+        )
+        .join('');
+    }
   }
 }
 

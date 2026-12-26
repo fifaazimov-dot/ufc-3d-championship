@@ -20,11 +20,13 @@ html,
 body,
 #app {
   width: 100%;
-  height: 100%;
+  height: 100dvh;
+  min-height: 100%;
   overflow: hidden;
   background: radial-gradient(circle at 50% 0%, #172036 0%, #06080e 65%);
   color: var(--text-main);
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  overscroll-behavior: none;
 }
 
 /* ROSTER SCREEN */

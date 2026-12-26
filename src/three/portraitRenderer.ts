@@ -10,7 +10,7 @@ const portraitCache = new Map<string, string>();
  * directly from each fighter's sculpted 3D rig so the cards match in-game models 1-to-1!
  */
 export function generateAllPortraits(rashguardEnabled: boolean): Map<string, string> {
-  const keyPrefix = rashguardEnabled ? 'v13_rash_' : 'v13_pro_';
+  const keyPrefix = rashguardEnabled ? 'v14_rash_' : 'v14_pro_';
   const results = new Map<string, string>();
 
   const needsRender = FIGHTERS.filter((f) => !portraitCache.has(keyPrefix + f.id));
@@ -19,8 +19,8 @@ export function generateAllPortraits(rashguardEnabled: boolean): Map<string, str
     return results;
   }
 
-  const width = 460;
-  const height = 520;
+  const width = 320;
+  const height = 360;
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setSize(width, height);
   renderer.setPixelRatio(1);
@@ -101,7 +101,7 @@ export class LiveTurntablePreview {
 
     this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     this.renderer.setSize(w, h);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2.5));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.22;
     container.innerHTML = '';
