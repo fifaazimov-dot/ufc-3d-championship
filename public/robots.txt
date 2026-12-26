@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://fifaazimov-dot.github.io/ufc-3d-championship/sitemap.xml

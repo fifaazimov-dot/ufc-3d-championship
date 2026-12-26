@@ -84,13 +84,17 @@ let lastWalkoutSig = '';
 let lastTaleSig = '';
 let lastCalloutSig = '';
 
+const isNativeCapacitor =
+  typeof window !== 'undefined' &&
+  Boolean((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.());
+
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstallPrompt = e;
     if (state.screen === 'roster') renderRosterScreen();
   });
-  if ('serviceWorker' in navigator) {
+  if ('serviceWorker' in navigator && !isNativeCapacitor) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 }
@@ -570,7 +574,10 @@ function renderRosterScreen(): void {
 
   document.getElementById('copy-invite-btn')?.addEventListener('click', () => {
     sfx.playUiClick();
-    const url = `${window.location.origin}${window.location.pathname}?room=${netClient.roomCode}`;
+    const baseUrl = isNativeCapacitor || window.location.hostname === 'localhost'
+      ? 'https://fifaazimov-dot.github.io/ufc-3d-championship/'
+      : `${window.location.origin}${window.location.pathname}`;
+    const url = `${baseUrl}?room=${netClient.roomCode}`;
     navigator.clipboard?.writeText(url).catch(() => {});
     copyNotice = '✅ Nusxalandi!';
     renderRosterScreen();
