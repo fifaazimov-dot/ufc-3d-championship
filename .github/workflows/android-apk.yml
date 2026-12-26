@@ -27,11 +27,12 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Accept Android SDK Licenses
-        run: yes | sdkmanager --licenses || true
+        run: |
+          SDK_MGR=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          echo "Using sdkmanager: $SDK_MGR"
+          yes | "$SDK_MGR" --licenses || true
+          "$SDK_MGR" "platforms;android-37" "platform-tools" || true
 
       - name: Install Dependencies & Build Web Assets
         run: |
